@@ -43,6 +43,20 @@ fn glew_library(lib: &std::path::Path) -> Option<&'static str> {
 }
 
 fn main() {
+    #[cfg(feature = "video-wallpaper")]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let source = "src/wallpaper/windows.cpp";
+        println!("cargo:rerun-if-changed={source}");
+        cc::Build::new()
+            .cpp(true)
+            .std("c++17")
+            .flag_if_supported("/EHsc")
+            .file(source)
+            .compile("spotifast_wallpaper");
+        for library in ["mfuuid", "ole32", "uuid"] {
+            println!("cargo:rustc-link-lib={library}");
+        }
+    }
     #[cfg(feature = "soloist-native-audio")]
     native_soloist_audio();
     fastframe_i18n::build::compile_catalogs("assets/i18n");

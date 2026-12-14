@@ -4694,7 +4694,7 @@ mod tests {
     fn wallpaper_search_shows_controls_only_when_an_image_is_selected() {
         let (ctx, mut app) = accessible_app("wallpaper-search");
         let text = settings_text(&ctx, &mut app, "wallpaper");
-        assert!(text.iter().any(|line| line == "Choose image"));
+        assert!(text.iter().any(|line| line == "Choose file"));
         assert!(!text.iter().any(|line| line == "Wallpaper opacity"));
         app.settings.wallpaper = Some("sky.gif".into());
         let text = settings_text(&ctx, &mut app, "wallpaper");

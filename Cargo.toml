@@ -280,7 +280,7 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 x11rb = { version = "0.13", default-features = false }
 
 [build-dependencies]
-# Compile the small macOS and Windows Soloist audio adapters.
+# Compile the native Soloist audio adapters and Windows video reader.
 cc = { version = "1", optional = true }
 # Drops unfinished PO entries and compiles catalog text and gettext plural
 # expressions to Rust. Ordinary builds do not need gettext tools.
@@ -297,7 +297,9 @@ tokio = { version = "1", features = ["test-util"] }
 winresource = "0.1"
 
 [features]
-default = ["milkdrop", "soloist-native-audio"]
+default = ["milkdrop", "soloist-native-audio", "video-wallpaper"]
+# Windows Media Foundation decodes local videos for the main background.
+video-wallpaper = ["dep:cc"]
 # Process-only Soloist audio: Mac EQ and visualizers, Windows visualizers.
 soloist-native-audio = ["dep:cc"]
 # Keep the existing maintainer preview command working.

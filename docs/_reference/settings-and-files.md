@@ -580,7 +580,7 @@ songs for your account, which takes some listening, Home leaves the shelf out.
 
 ## Wallpaper
 
-In this fork, choose **Settings → Appearance → Wallpaper → Choose image**.
+In this fork, choose **Settings → Appearance → Wallpaper → Choose file**.
 Spotifast centres and crops the image to cover the main page while the
 sidebar, player bar and full-screen lyrics keep their existing backgrounds.
 The wallpaper takes the place of the page's album-art tint. Set **Wallpaper
@@ -590,6 +590,16 @@ The `wallpaper` setting stores the local path in `settings.json`. Keep the
 image there, including when moving a portable installation. A missing file
 leaves the theme visible. The `wallpaper_opacity` setting ranges from 0 to
 100 and defaults to 35. This is independent of the theme JSON.
+
+In Windows builds with `video-wallpaper`, you can also select an MP4.
+Video plays silently on a loop. H.264 is recommended. Other video codecs
+depend on Windows Media Foundation and the codecs installed on the computer.
+Videos stream from the original file, so the image file size limit does
+not apply. Playback pauses while minimized or when reduced motion is on.
+
+Every resize uses the original proportions of the picture. If the page is
+wider or taller, the edges are cropped evenly so no bars are added. Borders
+already encoded in the file can still be visible.
 
 PNG, JPEG, WebP stills and GIFs up to 32 MiB are supported, subject to
 decoded image size limits. GIFs loop at up to 30 frames per second and

@@ -1480,7 +1480,7 @@ impl Backend {
     pub fn choose_wallpaper(&self) {
         let selected = rfd::AsyncFileDialog::new()
             .set_title("Choose wallpaper")
-            .add_filter("Wallpaper", &["png", "jpg", "jpeg", "webp", "gif"])
+            .add_filter("Wallpaper", crate::wallpaper::EXTENSIONS)
             .pick_file();
         self.send(Command::ChooseWallpaper {
             selected: Box::pin(selected),

@@ -21,15 +21,17 @@
 
 ## Custom wallpaper fork
 
-Open **Settings → Appearance → Wallpaper → Choose image** to put a local
-PNG, JPEG, WebP or looping GIF behind the main pages. Adjust **Wallpaper
-opacity** for readability. **Remove** restores the theme background and
+Open **Settings → Appearance → Wallpaper → Choose file** to put a local
+PNG, JPEG, WebP or looping GIF behind the main pages. On Windows, MP4
+videos loop silently with the system's Media Foundation codecs. The picture
+fills the page on every resize by cropping equally from opposite edges.
+Adjust **Wallpaper opacity** for readability. **Remove** restores the theme background and
 leaves the original file in place. [Wallpaper details](docs/_reference/settings-and-files.md#wallpaper).
 
 The download and automatic update links above and in the app point to
 upstream Spotifast. Official builds will replace this customization.
 To build this branch on Windows with Rust and the MSVC C++ tools, run
-`cargo build --locked --release --no-default-features --features soloist-native-audio`.
+`cargo build --locked --release --no-default-features --features soloist-native-audio,video-wallpaper`.
 This configuration omits MilkDrop.
 
 ## About Spotifast

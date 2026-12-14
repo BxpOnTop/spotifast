@@ -1327,6 +1327,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 gettext(locale, "Loading wallpaper…").to_string()
             } else if let Some(name) = app.settings.wallpaper.as_deref().and_then(|path| path.file_name()) {
                 name.to_string_lossy().into_owned()
+            } else if cfg!(all(windows, feature = "video-wallpaper")) {
+                gettext(locale, "Choose an image, animated GIF or muted MP4. The wallpaper fills the page and crops the edges to fit.").to_string()
             } else {
                 gettext(locale, "Use a local PNG, JPEG, WebP or animated GIF behind the main pages.").to_string()
             },
@@ -1448,7 +1450,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     pair_picker(app, ui, base, &row.title);
                 });
             }
-            let choose = gettext(locale, "Choose image");
+            let choose = gettext(locale, "Choose file");
             let remove = gettext(locale, "Remove");
             let selected = app.settings.wallpaper.is_some();
             let width = theme::soft_button_width(ui, &choose)

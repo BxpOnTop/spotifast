@@ -1,5 +1,5 @@
 //! Local wallpaper for the main page. Decode on demand with a single frame
-//! of lookahead. Dropping the receiver stops a replaced or hidden GIF.
+//! of lookahead. Dropping the receiver stops any video or GIF decoder.
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
@@ -12,6 +12,19 @@ const MAX_FILE: u64 = 32 * 1024 * 1024;
 const INVALID: &str = "Choose a valid PNG, JPEG, WebP or GIF wallpaper.";
 const TOO_BIG: &str = "This wallpaper is too large. Choose a smaller image.";
 const UNAVAILABLE: &str = "Couldn’t read the wallpaper. Choose an available local file.";
+
+#[cfg(all(windows, feature = "video-wallpaper"))]
+mod video;
+
+#[cfg(all(windows, feature = "video-wallpaper"))]
+pub const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "mp4"];
+#[cfg(not(all(windows, feature = "video-wallpaper")))]
+pub const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
+
+// Trilinear minification keeps fine detail stable when a large image is
+// displayed at a fraction of its resolution. Clamp the edges of the crop.
+const FILTER: TextureOptions =
+    TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
 
 struct Frame {
     image: ColorImage,
@@ -70,8 +83,7 @@ impl Wallpaper {
         match receiver.try_recv() {
             Ok(result) => {
                 let frame = result?;
-                self.texture =
-                    Some(ctx.load_texture("wallpaper", frame.image, TextureOptions::LINEAR));
+                self.texture = Some(ctx.load_texture("wallpaper", frame.image, FILTER));
                 self.animation =
                     (!frame.delay.is_zero()).then(|| (Instant::now() + frame.delay, receiver));
                 Ok(Some(path))
@@ -93,17 +105,24 @@ impl Wallpaper {
             return false;
         }
         if !crate::motion::reduced(ui.ctx())
+            && !ui.ctx().input(|i| i.viewport().minimized.unwrap_or(false))
             && let Some((due, receiver)) = &mut self.animation
         {
             let now = Instant::now();
             if now >= *due {
                 match receiver.try_recv() {
                     Ok(Ok(frame)) => {
-                        texture.set(frame.image, TextureOptions::LINEAR);
-                        *due = now + frame.delay;
+                        texture.set(frame.image, FILTER);
+                        // Keep the original cadence across display refreshes,
+                        // but never race through a backlog after a long pause.
+                        *due = if now.duration_since(*due) >= frame.delay {
+                            now + frame.delay
+                        } else {
+                            *due + frame.delay
+                        };
                     }
                     Err(TryRecvError::Empty) => *due = now + Duration::from_millis(12),
-                    // Single-frame GIF or damaged tail. Keep the last good frame.
+                    // Single-frame GIF or damaged video. Keep the last good frame.
                     _ => self.animation = None,
                 }
             }
@@ -124,16 +143,23 @@ impl Wallpaper {
 }
 
 fn crop(image: Vec2, area: Vec2) -> Rect {
-    let ratio = (area.x / area.y) / (image.x / image.y);
-    Rect::from_center_size(
-        egui::pos2(0.5, 0.5),
-        egui::vec2(ratio.min(1.0), ratio.recip().min(1.0)),
-    )
+    // Compute a fresh UV crop from the original dimensions every paint.
+    // One axis always fills the available span. No resampling on resize.
+    let scale = (area.x / image.x).max(area.y / image.y);
+    let span = (area / (image * scale)).min(Vec2::splat(1.0));
+    Rect::from_center_size(egui::pos2(0.5, 0.5), span)
 }
 
 fn load(path: &Path, side: u32, sender: &SyncSender<Message>) -> Result<(), &'static str> {
     if path.to_str().is_none() || !path.is_file() {
         return Err(UNAVAILABLE);
+    }
+    #[cfg(all(windows, feature = "video-wallpaper"))]
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+    {
+        return video::stream(path, side.min(2560), sender);
     }
     let mut bytes = Vec::new();
     std::fs::File::open(path)
@@ -228,6 +254,25 @@ mod tests {
             crop(square, square),
             Rect::from_center_size(middle, Vec2::splat(1.0))
         );
+    }
+
+    #[test]
+    fn wallpaper_fills_every_size_without_stretching_or_sampling_outside_the_frame() {
+        for source in [(3840, 2160), (480, 853), (512, 512), (2560, 1080)] {
+            let image = egui::vec2(source.0 as f32, source.1 as f32);
+            for width in (200..=3200).step_by(17) {
+                for height in [250, 651, 1080, 1920] {
+                    let area = egui::vec2(width as f32, height as f32);
+                    let uv = crop(image, area);
+                    assert!(uv.min.x >= 0.0 && uv.min.y >= 0.0);
+                    assert!(uv.max.x <= 1.0 && uv.max.y <= 1.0);
+                    assert!((uv.center() - Vec2::splat(0.5).to_pos2()).length() < 1e-6);
+                    assert!((uv.width().max(uv.height()) - 1.0).abs() < 1e-6);
+                    let scale = area / (image * uv.size());
+                    assert!((scale.x / scale.y - 1.0).abs() < 1e-5);
+                }
+            }
+        }
     }
 
     #[test]
