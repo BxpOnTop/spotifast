@@ -1321,6 +1321,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         pair_row(fastframe_theme::Base::Light),
         pair_row(fastframe_theme::Base::Dark),
+        RowText::new(
+            gettext(locale, "Wallpaper"),
+            if app.wallpaper.loading() {
+                gettext(locale, "Loading wallpaper…").to_string()
+            } else if let Some(name) = app.settings.wallpaper.as_deref().and_then(|path| path.file_name()) {
+                name.to_string_lossy().into_owned()
+            } else {
+                gettext(locale, "Use a local PNG, JPEG, WebP or animated GIF behind the main pages.").to_string()
+            },
+        ),
+        RowText::new(
+            gettext(locale, "Wallpaper opacity"),
+            gettext(locale, "Lower the opacity to make text easier to read."),
+        ).when(app.settings.wallpaper.is_some()),
     ];
     for index in [8, 9, 10] {
         appearance_rows[index].available &= visualizers;
@@ -1434,6 +1448,57 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     pair_picker(app, ui, base, &row.title);
                 });
             }
+            let choose = gettext(locale, "Choose image");
+            let remove = gettext(locale, "Remove");
+            let selected = app.settings.wallpaper.is_some();
+            let width = theme::soft_button_width(ui, &choose)
+                + if selected {
+                    6.0 + theme::soft_button_width(ui, &remove)
+                } else {
+                    0.0
+                };
+            filtered_row_sized(
+                ui,
+                &palette,
+                &needle,
+                &appearance,
+                &appearance_rows[13],
+                width,
+                |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        if theme::soft_button(ui, &palette, None, &choose, false).clicked() {
+                            app.actions.push(Action::ChooseWallpaper);
+                        }
+                        if selected
+                            && theme::soft_button(ui, &palette, None, &remove, false).clicked()
+                        {
+                            app.actions.push(Action::RemoveWallpaper);
+                        }
+                    });
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &appearance,
+                &appearance_rows[14],
+                |ui| {
+                    if setting_slider(
+                        ui,
+                        &palette,
+                        &mut app.settings.wallpaper_opacity,
+                        0..=100,
+                        |slider| slider,
+                        |value| value.suffix("%"),
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
             filtered_row(
                 ui,
                 &palette,

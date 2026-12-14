@@ -548,6 +548,7 @@ pub struct App {
     /// applies, on a context that never draws, turn it off.
     pub(crate) reveal_theme_changes: bool,
     pub custom_themes: theme::Catalog,
+    pub(crate) wallpaper: crate::wallpaper::Wallpaper,
 
     pub auth: AuthStatus,
     pub user: Option<User>,
@@ -1327,6 +1328,7 @@ impl App {
         let palette = settings.fixed_palette().unwrap_or_else(Palette::dark);
         let mut app = Self {
             custom_themes: theme::Catalog::default(),
+            wallpaper: crate::wallpaper::Wallpaper::default(),
             storage_usage: crate::storage::Usage::default(),
             clearing_audio_cache: false,
             dirs,
@@ -1770,6 +1772,7 @@ impl App {
     /// media controls keep running until Show or Quit.
     pub fn window_gone(&mut self) {
         self.forget_skin_textures();
+        self.wallpaper = crate::wallpaper::Wallpaper::default();
         self.window_hidden = true;
         self.hide_intent = false;
         self.wants_show = false;
@@ -3118,6 +3121,7 @@ impl App {
                     self.set_local_files_folder(Some(folder));
                 }
                 Event::LocalFilesFolderChosen(None) => {}
+                Event::WallpaperChosen(path) => self.wallpaper.select(path),
                 Event::LocalFiles { folder, uris } => {
                     // A scan of a folder since replaced says nothing now.
                     if self.settings.local_files_folder().as_ref() == Some(&folder) {
@@ -14386,6 +14390,13 @@ impl App {
             Action::OpenThemesFolder => {
                 self.backend.send(Command::OpenThemesFolder);
             }
+            Action::ChooseWallpaper => self.backend.choose_wallpaper(),
+            Action::RemoveWallpaper => {
+                self.wallpaper = crate::wallpaper::Wallpaper::default();
+                self.settings.wallpaper = None;
+                self.mark_settings_dirty();
+                ctx.request_repaint();
+            }
             Action::SettingsChanged => {
                 self.settings_dirty = true;
                 ctx.set_theme(self.theme_preference());
@@ -15792,6 +15803,19 @@ impl App {
         if self.settings.winamp_window {
             crate::ui::winamp::show(self, ui);
         } else {
+            if self.is_connected() && self.user.is_some() {
+                match self
+                    .wallpaper
+                    .update(ctx, self.settings.wallpaper.as_deref())
+                {
+                    Ok(Some(path)) if self.settings.wallpaper.as_ref() != Some(&path) => {
+                        self.settings.wallpaper = Some(path);
+                        self.mark_settings_dirty();
+                    }
+                    Err(error) => self.toast_error(error),
+                    _ => {}
+                }
+            }
             crate::ui::show(self, ui);
         }
         self.apply_actions(ctx);

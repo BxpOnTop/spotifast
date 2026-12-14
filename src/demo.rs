@@ -1624,6 +1624,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
             "settings-updates" => {
                 app.winamp.demo_settings_filter = Some("Update automatically".into());
             }
+            "settings-wallpaper" => {
+                app.winamp.demo_settings_filter = Some("Wallpaper".into());
+            }
             // The update window of a copy that can't update itself, for
             // each way Spotifast is installed.
             "update-aur" | "update-homebrew" | "update-copr" | "update-nixos" | "update-deb"
@@ -4684,6 +4687,22 @@ mod tests {
             "{:?}",
             app.actions
         );
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn wallpaper_search_shows_controls_only_when_an_image_is_selected() {
+        let (ctx, mut app) = accessible_app("wallpaper-search");
+        let text = settings_text(&ctx, &mut app, "wallpaper");
+        assert!(text.iter().any(|line| line == "Choose image"));
+        assert!(!text.iter().any(|line| line == "Wallpaper opacity"));
+        app.settings.wallpaper = Some("sky.gif".into());
+        let text = settings_text(&ctx, &mut app, "wallpaper");
+        for label in ["sky.gif", "Wallpaper opacity", "Remove"] {
+            assert!(text.iter().any(|line| line == label), "{text:?}");
+        }
+        app.apply(Action::RemoveWallpaper, &ctx);
+        assert!(app.settings.wallpaper.is_none());
         app.backend.shutdown();
     }
 

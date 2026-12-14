@@ -1409,6 +1409,8 @@ pub enum Action {
     /// Draw the interface in this language from the next frame on.
     SetLanguage(crate::settings::LanguageChoice),
     OpenThemesFolder,
+    ChooseWallpaper,
+    RemoveWallpaper,
     SetCustomTheme(String),
     /// Follow system shows this palette file (or Spotifast's own with
     /// `None`) while the system is in this appearance.

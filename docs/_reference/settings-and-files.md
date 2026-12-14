@@ -500,7 +500,8 @@ update badge for checking its layout. `update-aur`, `update-homebrew`,
 `update-copr`, `update-nixos`, `update-deb`, `update-rpm`, `update-flatpak` and
 `update-appimage` open the update window of a copy that can't update itself,
 installed that way. `update-ready` opens it with a download ready to install,
-and `settings-updates` filters Settings down to **Update automatically**. `personal-app` shows the introduction to
+and `settings-updates` filters Settings down to **Update automatically**.
+`settings-wallpaper` shows the wallpaper controls. `personal-app` shows the introduction to
 registering Spotifast for a listener on a shared grant, and `slow-banner` the
 banner suggesting it when Spotify slows the shared sign-in down. `audio-key-banner` shows the banner for a song
 whose audio key Spotify refused. `audio-outputs` opens the device picker with sample audio
@@ -576,6 +577,24 @@ refresh in the background.
 
 **Recommended for you** is seeded with your top songs. Until Spotify has top
 songs for your account, which takes some listening, Home leaves the shelf out.
+
+## Wallpaper
+
+In this fork, choose **Settings → Appearance → Wallpaper → Choose image**.
+Spotifast centres and crops the image to cover the main page while the
+sidebar, player bar and full-screen lyrics keep their existing backgrounds.
+The wallpaper takes the place of the page's album-art tint. Set **Wallpaper
+opacity** to zero to temporarily hide it, or use **Remove** to forget it.
+
+The `wallpaper` setting stores the local path in `settings.json`. Keep the
+image there, including when moving a portable installation. A missing file
+leaves the theme visible. The `wallpaper_opacity` setting ranges from 0 to
+100 and defaults to 35. This is independent of the theme JSON.
+
+PNG, JPEG, WebP stills and GIFs up to 32 MiB are supported, subject to
+decoded image size limits. GIFs loop at up to 30 frames per second and
+pause when the desktop requests reduced motion. Use a smaller file if an
+image fails to load.
 
 ## Custom themes
 

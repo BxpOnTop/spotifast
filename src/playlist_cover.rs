@@ -116,7 +116,7 @@ fn bounded_decode(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     decode(bytes, format, limits)
 }
 
-fn decode(
+pub(crate) fn decode(
     bytes: &[u8],
     format: ImageFormat,
     mut limits: image::Limits,

@@ -296,6 +296,10 @@ pub struct Settings {
     pub language: LanguageChoice,
     /// Filename selected from the local themes directory.
     pub custom_theme: Option<String>,
+    /// Path to a local background. The image stays outside the theme JSON.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wallpaper: Option<std::path::PathBuf>,
+    pub wallpaper_opacity: u8,
     /// Last accepted appearance, retained if its source file becomes unavailable.
     #[serde(
         default,
@@ -519,6 +523,8 @@ impl Default for Settings {
             theme: ThemeChoice::System,
             language: LanguageChoice::System,
             custom_theme: None,
+            wallpaper: None,
+            wallpaper_opacity: 35,
             custom_theme_cache: None,
             system_theme_cache: None,
             theme_pair: crate::theme::ThemePair::default(),
@@ -1168,6 +1174,17 @@ mod tests {
         let encoded = serde_json::to_string(&enabled).unwrap();
         let decoded: Settings = serde_json::from_str(&encoded).unwrap();
         assert!(decoded.mac_notch_widget);
+    }
+
+    #[test]
+    fn wallpaper_defaults_and_saved_selection() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(settings.wallpaper.is_none());
+        assert_eq!(settings.wallpaper_opacity, 35);
+        settings.wallpaper = Some("images/night sky.gif".into());
+        settings.wallpaper_opacity = 62;
+        let json = serde_json::to_string(&settings).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), settings);
     }
 
     #[test]

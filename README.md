@@ -19,6 +19,21 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1ed760" alt="MIT license"></a>
 </p>
 
+## Custom wallpaper fork
+
+Open **Settings → Appearance → Wallpaper → Choose image** to put a local
+PNG, JPEG, WebP or looping GIF behind the main pages. Adjust **Wallpaper
+opacity** for readability. **Remove** restores the theme background and
+leaves the original file in place. [Wallpaper details](docs/_reference/settings-and-files.md#wallpaper).
+
+The download and automatic update links above and in the app point to
+upstream Spotifast. Official builds will replace this customization.
+To build this branch on Windows with Rust and the MSVC C++ tools, run
+`cargo build --locked --release --no-default-features --features soloist-native-audio`.
+This configuration omits MilkDrop.
+
+## About Spotifast
+
 Spotifast is a Spotify client written in Rust with
 [egui](https://www.egui.rs) and [fastframe](https://fastframe.dev), the
 framework behind a family of native desktop apps. It plays music through

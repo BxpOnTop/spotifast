@@ -793,6 +793,10 @@ pub enum Command {
         selected:
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
     },
+    ChooseWallpaper {
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+    },
     /// Find the songs in the local files folder, off the UI thread, as the
     /// player does when it starts.
     ScanLocalFiles(std::path::PathBuf),
@@ -1042,6 +1046,7 @@ pub enum Event {
     AudioCacheCleared(Result<crate::storage::AudioCleared, crate::storage::ClearAudioError>),
     /// The folder picked in the local files dialog; `None` when cancelled.
     LocalFilesFolderChosen(Option<std::path::PathBuf>),
+    WallpaperChosen(std::path::PathBuf),
     /// The songs in `folder`, by the `spotify:local:` URIs they play for.
     LocalFiles {
         folder: std::path::PathBuf,
@@ -1468,6 +1473,16 @@ impl Backend {
         self.send(Command::ChoosePlaylistCover {
             id,
             request,
+            selected: Box::pin(selected),
+        });
+    }
+
+    pub fn choose_wallpaper(&self) {
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title("Choose wallpaper")
+            .add_filter("Wallpaper", &["png", "jpg", "jpeg", "webp", "gif"])
+            .pick_file();
+        self.send(Command::ChooseWallpaper {
             selected: Box::pin(selected),
         });
     }
@@ -2469,6 +2484,16 @@ impl Worker {
                             uris: Arc::new(uris),
                         });
                         waker.wake();
+                    });
+                }
+                Command::ChooseWallpaper { selected } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        if let Some(file) = selected.await {
+                            let _ = events.send(Event::WallpaperChosen(file.path().to_owned()));
+                            waker.wake();
+                        }
                     });
                 }
                 Command::ChoosePlaylistCover {
