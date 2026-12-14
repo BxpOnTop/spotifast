@@ -41,7 +41,12 @@ use crate::theme::{self, Icon};
 
 /// Panels consume space on the parent UI, so they cannot be put inside a
 /// separate layout scope. Restore both widget toolkits before the next panel.
-fn draw_area(app: &mut App, ui: &mut egui::Ui, area: Area, draw: fn(&mut App, &mut egui::Ui)) {
+fn draw_area(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    area: Area,
+    draw: impl FnOnce(&mut App, &mut egui::Ui),
+) {
     let base = app.palette;
     let palette = app.settings.layout_colors.resolve(area, base);
     if palette == base {
@@ -113,10 +118,29 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         );
     }
-    draw_area(app, ui, Area::Player, player_bar::show);
+    // Don't paint a fading strip at the top edge of scrolling panels.
+    ui.spacing_mut().scroll.fade.strength = 0.0;
     if app.lyrics_fullscreen.is_some() {
         draw_area(app, ui, Area::Fullscreen, lyrics::fullscreen);
     } else {
+        // One crop across the window keeps wallpaper details continuous
+        // through the panel seams, including during resize and video playback.
+        let shared = app.settings.layout_transparency.needs_backdrop();
+        let wallpaper = if shared {
+            let bounds = ui.max_rect();
+            let base = app.palette.window;
+            let tint = app.now_playing_tint().unwrap_or(app.palette.accent);
+            widgets::paint_vertical_gradient(
+                ui,
+                bounds,
+                base.lerp_to_gamma(tint, 0.28),
+                base.lerp_to_gamma(tint, 0.10),
+            );
+            app.wallpaper.paint(ui, bounds, 100)
+        } else {
+            false
+        };
+        draw_area(app, ui, Area::Player, player_bar::show);
         if app.settings.sidebar_visible {
             draw_area(app, ui, Area::Sidebar, sidebar::show);
         }
@@ -130,7 +154,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             draw_area(app, ui, Area::Friends, friends::side_panel);
         }
         let area = Area::page(app.page());
-        draw_area(app, ui, area, central);
+        draw_area(app, ui, area, |app, ui| central(app, ui, shared, wallpaper));
     }
     keep_room_for_panels(app, ctx);
     devices::popup(app, ctx);
@@ -336,10 +360,20 @@ fn page_tint(app: &mut App) -> Option<Color32> {
     }
 }
 
-fn central(app: &mut App, ui: &mut egui::Ui) {
+fn central(app: &mut App, ui: &mut egui::Ui, shared: bool, shared_wallpaper: bool) {
     let palette = app.palette;
+    let area = Area::page(app.page());
+    let inherited = if shared_wallpaper {
+        app.settings.wallpaper_opacity
+    } else {
+        0
+    };
+    let fill = app
+        .settings
+        .layout_transparency
+        .fill(area, palette.window, inherited);
     egui::CentralPanel::default()
-        .frame(Frame::new().fill(palette.window))
+        .frame(Frame::new().fill(fill))
         .show(ui, |ui| {
             let rect = ui.max_rect();
             let page = app.page().clone();
@@ -359,10 +393,18 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 if app.album_pages.get(id).is_some_and(|page| page.prerelease.is_some()));
             // Countdown pages own their hero gradient. The generic artwork wash
             // otherwise leaves an unrelated color band behind the search bar.
-            let wallpaper = app
-                .wallpaper
-                .paint(ui, rect, app.settings.wallpaper_opacity);
+            let wallpaper = if shared {
+                shared_wallpaper
+            } else {
+                let opacity = app
+                    .settings
+                    .layout_transparency
+                    .get(area)
+                    .unwrap_or(app.settings.wallpaper_opacity);
+                app.wallpaper.paint(ui, rect, opacity)
+            };
             if !wallpaper
+                && app.settings.layout_transparency.get(area).is_none()
                 && !app
                     .settings
                     .layout_colors
@@ -373,10 +415,6 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 widgets::paint_vertical_gradient(ui, header_rect(rect, scrolled), top, bottom);
             }
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
-            // egui fades a scrolled page's edge into the panel's plain
-            // colour, which shows as a pale band over a cover's tint; the
-            // page casts a shadow under the header instead.
-            ui.spacing_mut().scroll.fade.strength = 0.0;
             topbar::show(app, ui);
             // One banner at a time: a song that will not play matters more
             // than a slow app, which waits its turn.
@@ -435,12 +473,6 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
             app.page_scroll = Some((page_key, scroll.state.clamped_offset().y));
             ui.ctx()
                 .data_mut(|data| data.insert_temp(scrolled_id, scroll.state.clamped_offset().y));
-            header_shadow(
-                ui,
-                scroll.inner_rect,
-                scroll.state.clamped_offset().y,
-                palette.dark,
-            );
         });
 }
 
@@ -621,24 +653,6 @@ fn header_rect(panel: Rect, scrolled: f32) -> Rect {
         panel.min - vec2(0.0, scrolled.max(0.0)),
         vec2(panel.width(), 340.0),
     )
-}
-
-/// The shadow the header casts on a page scrolled under it, deepening over
-/// the first few points of scrolling. Dark in both themes, lighter over a
-/// light page.
-fn header_shadow(ui: &egui::Ui, page: Rect, scrolled: f32, dark: bool) {
-    let depth = (scrolled / 24.0).clamp(0.0, 1.0);
-    if depth <= 0.0 {
-        return;
-    }
-    let strength = if dark { 110.0 } else { 36.0 };
-    let rect = Rect::from_min_size(page.min, vec2(page.width(), 14.0));
-    widgets::paint_vertical_gradient(
-        ui,
-        rect,
-        egui::Color32::from_black_alpha((strength * depth) as u8),
-        egui::Color32::TRANSPARENT,
-    );
 }
 
 /// Without a native title bar, the top of every panel drags the window, not
@@ -919,39 +933,14 @@ mod tests {
         );
     }
 
-    /// The header casts a shadow only on a page scrolled under it, and it
-    /// is black in both themes, never the page's own colour.
     #[test]
-    fn the_header_shadow_appears_once_the_page_scrolls() {
-        let ctx = egui::Context::default();
-        let page = Rect::from_min_size(egui::pos2(0.0, 80.0), vec2(800.0, 600.0));
-        let shadows = |scrolled: f32, dark: bool| {
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                header_shadow(ui, page, scrolled, dark);
-            });
-            output.textures_delta.clear();
-            output
-                .shapes
-                .iter()
-                .filter_map(|shape| match &shape.shape {
-                    egui::Shape::Mesh(mesh) => Some(mesh.vertices.clone()),
-                    _ => None,
-                })
-                .flatten()
-                .collect::<Vec<_>>()
-        };
-        assert!(
-            shadows(0.0, true).is_empty(),
-            "nothing at the top of the page"
-        );
-        for dark in [true, false] {
-            let vertices = shadows(40.0, dark);
-            let top = vertices
-                .iter()
-                .find(|vertex| vertex.pos.y == page.top())
-                .expect("a shadow along the page's top edge");
-            assert!(top.color.a() > 0);
-            assert_eq!((top.color.r(), top.color.g(), top.color.b()), (0, 0, 0));
-        }
+    fn transparent_layouts_use_one_backdrop_and_keep_other_panels_solid() {
+        let mut t = crate::theme::layout::LayoutTransparency::default();
+        assert!(!t.needs_backdrop());
+        t.set(Area::Player, Some(75));
+        assert!(t.needs_backdrop());
+        assert_eq!(t.fill(Area::Sidebar, Color32::BLACK, 0), Color32::BLACK);
+        t.set(Area::Player, None);
+        assert!(!t.needs_backdrop());
     }
 }

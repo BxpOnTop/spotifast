@@ -60,7 +60,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .show_separator_line(false)
         .frame(
             Frame::new()
-                .fill(fill)
+                .fill(app.settings.layout_transparency.fill(
+                    crate::theme::layout::Layout::Player,
+                    fill,
+                    0,
+                ))
                 .inner_margin(Margin::symmetric(16, 0)),
         )
         .show(ui, |ui| {
@@ -114,7 +118,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             // is sized to its content and centred on the bar's midline.
             now_playing_block(app, ui, left, now.as_ref());
 
-            transport(app, ui, now.as_ref(), center);
+            transport(app, ui, now.as_ref(), center, false);
 
             let right_band =
                 Rect::from_min_size(pos2(rect.right() - side, cy - 15.0), vec2(side, 30.0));
@@ -124,7 +128,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .layout(Layout::right_to_left(Align::Center)),
             );
             let transport_right = center.center().x + transport_width() / 2.0;
-            extras(app, &mut right_ui, now.as_ref(), transport_right);
+            extras(
+                app,
+                &mut right_ui,
+                now.as_ref(),
+                transport_right,
+                ExtraControls::Bar,
+            );
         });
 }
 
@@ -428,7 +438,7 @@ fn eased_fill(ctx: &egui::Context, panel: Color32, tint: Option<Color32>) -> Col
 fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option<&NowPlaying>) {
     let palette = app.palette;
     let cy = region.center().y;
-    let cover_rect = Rect::from_min_size(pos2(region.left() + 4.0, cy - 28.0), Vec2::splat(56.0));
+    let cover_rect = Rect::from_min_size(pos2(region.left() + 4.0, cy - 24.0), Vec2::splat(48.0));
 
     let Some(now) = now else {
         super::widgets::paint_cover(ui, &palette, None, cover_rect, 6.0, Icon::Music, None);
@@ -732,7 +742,47 @@ fn transport_id(ui: &mut egui::Ui, name: &'static str) -> egui::Id {
     ui.scope_id().with(("transport", name))
 }
 
-fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region: Rect) {
+/// Fullscreen owns this space. No panel, visualizer, duplicate artwork or
+/// bottom divider is drawn here. Both views use the same playback actions.
+pub(super) const CONTROL_HEIGHT: f32 = 128.0;
+
+enum ExtraControls {
+    Bar,
+    Fullscreen { queue: bool },
+}
+
+pub(super) fn fullscreen_controls(app: &mut App, ui: &mut egui::Ui, region: Rect, can_dock: bool) {
+    let now = app.now_playing();
+    let controls = region.with_max_y(region.top() + 86.0);
+    transport(app, ui, now.as_ref(), controls, true);
+    // Mirror the volume, device and queue controls from the player.
+
+    let width = if can_dock { 212.0 } else { 176.0 };
+    let band = Rect::from_center_size(
+        pos2(region.center().x, region.top() + 106.0),
+        vec2(width, 30.0),
+    );
+    let mut row = ui.new_child(
+        UiBuilder::new()
+            .max_rect(band)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    extras(
+        app,
+        &mut row,
+        now.as_ref(),
+        band.left(),
+        ExtraControls::Fullscreen { queue: can_dock },
+    );
+}
+
+fn transport(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: Option<&NowPlaying>,
+    region: Rect,
+    embedded: bool,
+) {
     let palette = app.palette;
     // Everything here is placed with explicit rects: egui's implicit rows
     // centre each widget in the row height known when it is added, which
@@ -743,7 +793,11 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
     // above the bar's midline and the progress row 23px below it. Measured
     // on screen this puts equal breathing room above and beneath the
     // cluster.
-    let cy = region.center().y - 8.0;
+    let cy = if embedded {
+        region.top() + 54.0
+    } else {
+        region.center().y - 8.0
+    };
     let enabled = now.is_some_and(|now| now.can_control) || app.is_connected();
     let playing = now.is_some_and(|now| now.playing);
     let loading = now.is_some_and(|now| now.loading);
@@ -755,11 +809,17 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
         palette.dim
     };
 
-    let widths = TRANSPORT_WIDTHS;
-    let mut x = region.center().x - transport_width() / 2.0;
+    let mut widths = TRANSPORT_WIDTHS;
+    let gap = if embedded {
+        widths[2] = 44.0;
+        ((region.width() - 166.0) / 4.0).clamp(5.0, 30.0)
+    } else {
+        TRANSPORT_GAP
+    };
+    let mut x = region.center().x - (widths.iter().sum::<f32>() + gap * 4.0) / 2.0;
     let mut slot = |width: f32| {
-        let rect = Rect::from_center_size(pos2(x + width / 2.0, cy), vec2(width, 36.0));
-        x += width + TRANSPORT_GAP;
+        let rect = Rect::from_center_size(pos2(x + width / 2.0, cy), vec2(width, widths[2]));
+        x += width + gap;
         rect
     };
     let centered = |ui: &mut egui::Ui, rect: Rect| {
@@ -822,7 +882,7 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
         let mut cell = centered(ui, disc);
         theme::circle_spinner(
             &mut cell,
-            36.0,
+            widths[2],
             palette.text,
             palette.window,
             &gettext(app.locale, "Loading…"),
@@ -840,7 +900,7 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
             id,
             disc,
             icon,
-            36.0,
+            widths[2],
             palette.text,
             hover,
             palette.window,
@@ -907,10 +967,17 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
         app.actions.push(Action::CycleRepeat);
     }
 
-    // Progress row, just below the buttons (disc bottom + 6px gap + half of
-    // the time text's line height).
-    let row_cy = cy + 31.0;
-    let slider_width = (region.width() - 120.0).clamp(120.0, 620.0);
+    // Keep the timeline directly under the title in the fullscreen column.
+    let row_cy = if embedded {
+        region.top() + 9.0
+    } else {
+        cy + 31.0
+    };
+    let slider_width = if embedded {
+        (region.width() - 94.0).max(64.0)
+    } else {
+        (region.width() - 120.0).clamp(120.0, 620.0)
+    };
     let (position, duration) = now
         .map(|now| (now.position_ms, now.duration_ms))
         .unwrap_or((0, 0));
@@ -979,7 +1046,14 @@ fn full_screen_button_fits(room: f32) -> bool {
     room >= EXTRAS_WIDTH + 18.0 + theme::ICON_BUTTON_PAD + 6.0 + TRANSPORT_GAP
 }
 
-fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_right: f32) {
+fn extras(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: Option<&NowPlaying>,
+    transport_right: f32,
+    layout: ExtraControls,
+) {
+    let embedded = matches!(layout, ExtraControls::Fullscreen { .. });
     let palette = app.palette;
     ui.spacing_mut().item_spacing.x = 6.0;
     let volume = now
@@ -996,7 +1070,7 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
     // The bar's last control, right of the volume, like Spotify's. It gives
     // way before anything else, once Listening activity has; **F** stays.
     let room = ui.max_rect().right() - transport_right;
-    if full_screen_button_fits(room) {
+    if !embedded && full_screen_button_fits(room) {
         let inside = app.lyrics_fullscreen.is_some();
         let (icon, tip) = if inside {
             (Icon::Shrink, gettext(app.locale, "Leave full screen (Esc)"))
@@ -1091,6 +1165,9 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
     if devices.clicked() {
         app.actions.push(Action::ToggleDevicesPopup);
     }
+    if matches!(layout, ExtraControls::Fullscreen { queue: false }) {
+        return;
+    }
     let queue_open = app.show_queue_panel || matches!(app.page(), Page::Queue);
     let queue_button = theme::icon_button(
         ui,
@@ -1117,6 +1194,9 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
                 .map(|item| (item.uri().to_string(), item.name().to_string()))
                 .collect(),
         });
+    }
+    if embedded {
+        return;
     }
     if theme::icon_button(
         ui,

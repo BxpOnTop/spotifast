@@ -14,7 +14,7 @@ const LINE_SIZE: f32 = 19.0;
 const LINE_GAP: f32 = 10.0;
 /// The gap between lines in full screen, wider than the panel's.
 const FULLSCREEN_LINE_GAP: f32 = 22.0;
-const FULLSCREEN_FOCUS: f32 = 0.35;
+const FULLSCREEN_FOCUS: f32 = 0.30;
 /// Where the line being sung sits, as a fraction of the visible lyrics from
 /// the top: high up, so the lines to come fill most of the view.
 const SUNG_LINE_AT: f32 = 0.2;
@@ -157,7 +157,11 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         .show_separator_line(false)
         .frame(
             Frame::new()
-                .fill(palette.panel)
+                .fill(
+                    app.settings
+                        .layout_transparency
+                        .fill(Area::Lyrics, palette.panel, 0),
+                )
                 .inner_margin(Margin::symmetric(12, 12)),
         );
     let response = panel.show(ui, |ui| {
@@ -453,7 +457,7 @@ pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
             }
             let top = theme::titlebar_inset(ui.ctx()) + 24.0;
             if app.now_playing().is_some()
-                && rect.height() >= 370.0
+                && rect.height() >= 480.0
                 && rect.width() >= COVER_BESIDE_MIN_WIDTH
             {
                 with_cover(app, ui, rect, top);
@@ -462,13 +466,27 @@ pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
             let width = fullscreen_content_width(rect.width());
             let region = Rect::from_min_max(
                 pos2(rect.center().x - width / 2.0, rect.top() + top),
-                pos2(rect.center().x + width / 2.0, rect.bottom()),
+                pos2(rect.center().x + width / 2.0, rect.bottom() - 10.0),
             );
-            let mut content = ui.new_child(UiBuilder::new().max_rect(region));
+            let controls = Rect::from_center_size(
+                pos2(
+                    region.center().x,
+                    region.bottom() - super::player_bar::CONTROL_HEIGHT / 2.0,
+                ),
+                vec2(width.min(410.0), super::player_bar::CONTROL_HEIGHT),
+            );
+            super::player_bar::fullscreen_controls(app, ui, controls, false);
+            let mut content =
+                ui.new_child(UiBuilder::new().max_rect(region.with_max_y(controls.top() - 8.0)));
             fullscreen_header(app, &mut content);
-            content.add_space(20.0);
-            track_heading(app, &mut content);
-            content.add_space(16.0);
+            content.add_space(12.0);
+            if content.available_height() > 110.0 {
+                track_heading(app, &mut content);
+                content.add_space(12.0);
+            }
+            if content.available_height() < 24.0 {
+                return;
+            }
             fullscreen_contents(app, &mut content);
         });
 }
@@ -505,7 +523,8 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
     } else {
         (below.width() * 0.075).clamp(30.0, 116.0)
     };
-    let queue_width = if app.show_queue_panel && below.width() >= 790.0 {
+    let can_dock = below.width() >= 790.0;
+    let queue_width = if app.show_queue_panel && can_dock {
         // Shared with the side panel's persisted width; the column's drag
         // strip below writes the same field.
         app.settings.queue_width.clamp(
@@ -525,59 +544,44 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
         let mut queue_ui = ui.new_child(UiBuilder::new().max_rect(queue_rect));
         super::queue::fullscreen_column(app, &mut queue_ui);
     }
-    if words {
-        if queue_width > 0.0 {
-            // The cover docks left; the lyrics take the middle that remains.
-            let room = lyrics_end - below.left();
-            let side = (room * 0.38).min(below.height() - 90.0).clamp(108.0, 520.0);
-            let column = Rect::from_min_size(
-                pos2(below.left(), below.center().y - (side + 90.0) / 2.0),
-                vec2(side, side + 90.0),
-            );
-            big_cover(app, ui, column, Align::Min);
-            let lyrics_avail = lyrics_end - column.right() - gap;
-            let lyrics_width = lyrics_avail.clamp(80.0, LYRICS_BESIDE_WIDTH);
-            // Centre the block between the cover and the queue when there is
-            // room to spare; it hugs the cover on narrow windows.
-            let lyrics_x = column.right() + gap + (lyrics_avail - lyrics_width).max(0.0) / 2.0;
-            let lyrics = Rect::from_min_max(
-                pos2(lyrics_x, below.top()),
-                pos2(lyrics_x + lyrics_width, below.bottom()),
-            );
-            let mut content = ui.new_child(UiBuilder::new().max_rect(lyrics));
-            fullscreen_contents(app, &mut content);
-        } else {
-            // The cover and the lyrics are one group, centred in the window.
-            let side = (below.width() * 0.40)
-                .min(below.height() - 90.0)
-                .clamp(136.0, 600.0);
-            let lyrics_width = (below.width() - side - gap).min(LYRICS_BESIDE_WIDTH);
-            let left = below.center().x - (side + gap + lyrics_width) / 2.0;
-            let column = Rect::from_min_size(
-                pos2(left, below.center().y - (side + 90.0) / 2.0),
-                vec2(side, side + 90.0),
-            );
-            big_cover(app, ui, column, Align::Min);
-            let lyrics = Rect::from_min_max(
-                pos2(column.right() + gap, below.top()),
-                pos2(column.right() + gap + lyrics_width, below.bottom()),
-            );
-            let mut content = ui.new_child(UiBuilder::new().max_rect(lyrics));
-            fullscreen_contents(app, &mut content);
-        }
+    // Keep the artwork and controls together, including while lyrics load.
+    let span = Rect::from_min_max(below.min, pos2(lyrics_end, below.bottom()));
+    let control_height = super::player_bar::CONTROL_HEIGHT;
+    let status_height = if words { 0.0 } else { 66.0 };
+    let caption = 84.0;
+    let max_side = (span.height() - caption - control_height - status_height).max(60.0);
+    let preferred = if words {
+        span.width() * 0.345
     } else {
-        let span = Rect::from_min_max(
-            pos2(below.left(), below.top()),
-            pos2(lyrics_end, below.bottom()),
+        span.width() * 0.42
+    };
+    let side = preferred.min(max_side).min(480.0);
+    let column_width = side.max(226.0);
+    let lyrics_width = if words {
+        (span.width() - column_width - gap).clamp(80.0, LYRICS_BESIDE_WIDTH)
+    } else {
+        0.0
+    };
+    let group_width = column_width + if words { gap + lyrics_width } else { 0.0 };
+    let center_x = span.center().x - (group_width - column_width) * 0.5;
+    let top = span.center().y - (side + caption + control_height + status_height) * 0.5;
+    let cover = Rect::from_min_size(pos2(center_x - side * 0.5, top), vec2(side, side + caption));
+    big_cover(app, ui, cover, Align::Center);
+    let controls = Rect::from_min_size(
+        pos2(center_x - column_width * 0.5, cover.bottom()),
+        vec2(column_width, control_height),
+    );
+    super::player_bar::fullscreen_controls(app, ui, controls, can_dock);
+    if words {
+        let start = controls.right() + gap;
+        let lyrics = Rect::from_min_max(
+            pos2(start, span.top()),
+            pos2(start + lyrics_width, span.bottom()),
         );
-        // Without the queue the span is the whole room, matching the stock
-        // centred cover exactly.
-        let min_side = 90.0;
-        let side = (span.height() - 140.0)
-            .min(span.width() * 0.5)
-            .clamp(min_side, 560.0);
-        let column = Rect::from_center_size(span.center(), vec2(side, side + 90.0));
-        big_cover(app, ui, column, Align::Center);
+        let mut content = ui.new_child(UiBuilder::new().max_rect(lyrics));
+        fullscreen_contents(app, &mut content);
+    } else {
+        let column = controls;
         // Why there are no words, quietly, under the song, or that they
         // are still being fetched.
         let (heading, detail) = match &app.lyrics {
@@ -843,6 +847,14 @@ fn background(app: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if milkdrop_backdrop(app, ui, rect) {
         return;
     }
+    let transparency = app.settings.layout_transparency.get(Area::Fullscreen);
+    // A user-selected wallpaper can also sit behind fullscreen. Without
+    // one, the slider reveals the song's blurred artwork under the tint.
+    if let Some(percent) = transparency
+        && app.wallpaper.paint(ui, rect, percent)
+    {
+        return;
+    }
     let art = app
         .now_playing()
         .and_then(|now| preferred_backdrop_art(now.art_small, now.art_url));
@@ -862,12 +874,17 @@ fn background(app: &mut App, ui: &mut egui::Ui, rect: Rect) {
         let [top, bottom] = veil.map(Color32::from_black_alpha);
         painter.add(widgets::vertical_gradient(rect, top, bottom));
     }
-    if app
-        .settings
-        .layout_colors
-        .has(Area::Fullscreen, Tone::Background)
+    if transparency.is_some()
+        || app
+            .settings
+            .layout_colors
+            .has(Area::Fullscreen, Tone::Background)
     {
-        painter.rect_filled(rect, 0, app.palette.window.gamma_multiply(0.86));
+        let fill = app
+            .settings
+            .layout_transparency
+            .fill(Area::Fullscreen, app.palette.window, 14);
+        painter.rect_filled(rect, 0, fill);
     } else {
         let ink = Color32::from_rgb(10, 10, 22);
         painter.add(widgets::vertical_gradient(
@@ -1000,7 +1017,7 @@ fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
 fn track_heading(app: &mut App, ui: &mut egui::Ui) {
     if let Some(now) = app.now_playing() {
         ui.horizontal(|ui| {
-            let size = 52.0;
+            let size = 46.0;
             let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
             widgets::playing_cover(
                 ui,

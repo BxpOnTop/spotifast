@@ -3063,6 +3063,45 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "demo")]
+    #[test]
+    fn fullscreen_lyrics_embed_playback_controls_and_restore_the_bar_on_exit() {
+        use egui::accesskit::{Action as Press, Role};
+        let (ctx, mut app) = accessible_app("fullscreen-transport");
+        apply_flags(&mut app, None, Some("lyrics-fullscreen-view"));
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(
+            ctx.read_response(egui::Id::unique("now-playing-cover"))
+                .is_none()
+        );
+        let seek = ctx
+            .read_response(egui::Id::unique("seek-slider"))
+            .unwrap()
+            .rect;
+        let volume = ctx
+            .read_response(egui::Id::unique("volume-slider"))
+            .unwrap()
+            .rect;
+        assert!(seek.right() < 640.0 && seek.bottom() < volume.top());
+        let pause = accessible_node(&tree, "Pause", Role::Button);
+        assert!(app.believed_playing());
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(pause, Press::Click, None)],
+        );
+        assert!(!app.believed_playing());
+        app.apply(Action::SetLyricsFullscreen(false), &ctx);
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(
+            ctx.read_response(egui::Id::unique("now-playing-cover"))
+                .is_some()
+        );
+        app.backend.shutdown();
+    }
+
     #[test]
     fn translated_lyrics_controls_keep_follow_retry_and_fullscreen_actions() {
         use crate::i18n::{Locale, gettext, pgettext};
@@ -4468,7 +4507,22 @@ mod tests {
         );
         assert!(app.settings.layout_colors.customized(Layout::Sidebar));
         assert!(!app.settings.layout_colors.customized(Layout::Player));
+        let labels = settings_text(&ctx, &mut app, "transparency");
+        assert!(labels.iter().any(|s| s == "Transparency"));
+        app.apply(
+            Action::SetLayoutTransparency(Layout::Sidebar, Some(75)),
+            &ctx,
+        );
+        app.apply(
+            Action::SetLayoutTransparency(Layout::Player, Some(30)),
+            &ctx,
+        );
         app.apply(Action::ResetLayoutColors(Layout::Sidebar), &ctx);
+        assert_eq!(app.settings.layout_transparency.get(Layout::Sidebar), None);
+        assert_eq!(
+            app.settings.layout_transparency.get(Layout::Player),
+            Some(30)
+        );
         assert!(app.settings.layout_colors.is_empty());
         app.backend.shutdown();
     }

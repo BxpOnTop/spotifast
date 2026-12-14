@@ -446,6 +446,9 @@ fn apply_to_style(style: &mut egui::Style, palette: &Palette) {
         foreground_color: true,
         ..egui::style::ScrollStyle::floating()
     };
+    // A palette change rebuilds the scroll style, including its default
+    // edge fade. Keep that fade off for both base and per-layout themes.
+    style.spacing.scroll.fade.strength = 0.0;
     style.interaction.selectable_labels = false;
     style.interaction.tooltip_delay = 0.4;
     style.animation_time = crate::motion::ANIMATION_TIME;
@@ -1553,6 +1556,7 @@ pub(crate) mod tests {
         let mut output = ctx.run_ui(Default::default(), |ui| {
             apply_local(ui, &dark);
             let style = ui.style();
+            assert_eq!(style.spacing.scroll.fade.strength, 0.0);
             assert!(style.visuals.dark_mode);
             assert_eq!(
                 style.visuals.widgets.inactive.corner_radius,

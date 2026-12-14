@@ -307,6 +307,12 @@ pub struct Settings {
         skip_serializing_if = "crate::theme::layout::LayoutColors::is_empty"
     )]
     pub layout_colors: crate::theme::layout::LayoutColors,
+    #[serde(
+        default,
+        deserialize_with = "crate::theme::layout::LayoutTransparency::read",
+        skip_serializing_if = "crate::theme::layout::LayoutTransparency::is_empty"
+    )]
+    pub layout_transparency: crate::theme::layout::LayoutTransparency,
     /// Last accepted appearance, retained if its source file becomes unavailable.
     #[serde(
         default,
@@ -533,6 +539,7 @@ impl Default for Settings {
             wallpaper: None,
             wallpaper_opacity: 35,
             layout_colors: Default::default(),
+            layout_transparency: Default::default(),
             custom_theme_cache: None,
             system_theme_cache: None,
             theme_pair: crate::theme::ThemePair::default(),
@@ -1167,6 +1174,9 @@ mod tests {
             std::env::temp_dir().join(format!("spotifast-colors-{}.json", std::process::id()));
         let mut settings = Settings::default();
         assert!(!settings.encode().unwrap().contains("layout_colors"));
+        assert!(!settings.encode().unwrap().contains("layout_transparency"));
+        settings.layout_transparency.set(Layout::Player, Some(63));
+        settings.layout_transparency.set(Layout::Home, Some(0));
         settings
             .layout_colors
             .set(Layout::Home, Tone::Accent, Some(egui::Color32::RED));
@@ -1176,12 +1186,16 @@ mod tests {
         settings.save(&path);
         let mut restored = Settings::load(&path);
         assert_eq!(restored.layout_colors, settings.layout_colors);
+        assert_eq!(restored.layout_transparency, settings.layout_transparency);
+        restored.layout_transparency.set(Layout::Home, None);
         restored.layout_colors.reset(Layout::Home);
         restored.save(&path);
         let reopened = Settings::load(&path);
         std::fs::remove_file(path).unwrap();
         assert!(!reopened.layout_colors.customized(Layout::Home));
         assert!(reopened.layout_colors.has(Layout::Player, Tone::Background));
+        assert_eq!(reopened.layout_transparency.get(Layout::Player), Some(63));
+        assert_eq!(reopened.layout_transparency.get(Layout::Home), None);
     }
 
     #[test]

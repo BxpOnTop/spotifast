@@ -59,7 +59,8 @@ fn tones(area: Layout) -> &'static [(Tone, &'static str)] {
 }
 
 pub fn matches(needle: &str) -> bool {
-    "custom theme colors colours picker layouts palette hex".contains(needle)
+    "custom theme colors colours picker layouts palette hex transparency transparent opacity"
+        .contains(needle)
         || Layout::ALL.iter().any(|&area| {
             name(area).to_lowercase().contains(needle)
                 || tones(area)
@@ -75,6 +76,7 @@ pub fn editor(app: &mut App, ui: &mut Ui) {
         .unwrap_or(Layout::Sidebar);
     let palette = app.palette;
     let colors = &app.settings.layout_colors;
+    let transparency = &app.settings.layout_transparency;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 12.0;
         theme::text(ui, "Layout", theme::semibold(14.0), palette.text);
@@ -87,7 +89,7 @@ pub fn editor(app: &mut App, ui: &mut Ui) {
                     ui.selectable_value(&mut area, candidate, name(candidate));
                 }
             });
-        if colors.customized(area)
+        if (colors.customized(area) || transparency.get(area).is_some())
             && theme::soft_button(ui, &palette, Some(Icon::Refresh), "Reset layout", false)
                 .clicked()
         {
@@ -118,7 +120,52 @@ pub fn editor(app: &mut App, ui: &mut Ui) {
             }
         });
     let resolved = colors.resolve(area, base);
-    preview(ui, area, resolved);
+    let inherited =
+        if !area.panel() && area != Layout::Fullscreen && app.settings.wallpaper.is_some() {
+            app.settings.wallpaper_opacity.min(100)
+        } else {
+            0
+        };
+    let mut percent = transparency.get(area).unwrap_or(inherited);
+    preview(ui, area, resolved, percent);
+    ui.add_space(8.0);
+    ui.push_id(("transparency", area), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            theme::text(ui, "Transparency", theme::medium(14.0), palette.text);
+            ui.spacing_mut().slider_width = (ui.available_width() - 108.0).clamp(88.0, 240.0);
+            if super::settings::setting_slider(
+                ui,
+                &palette,
+                &mut percent,
+                0..=100,
+                |slider| slider.step_by(1.0),
+                |value| value.suffix("%"),
+            )
+            .changed()
+            {
+                app.actions
+                    .push(Action::SetLayoutTransparency(area, Some(percent)));
+            }
+            if transparency.get(area).is_some()
+                && theme::icon_button(
+                    ui,
+                    Icon::Refresh,
+                    14.0,
+                    palette.secondary,
+                    palette.text,
+                    "Reset transparency",
+                )
+                .clicked()
+            {
+                app.actions.push(Action::SetLayoutTransparency(area, None));
+            }
+        });
+    });
+    theme::subtle(
+        ui,
+        &palette,
+        "Higher values reveal more of the backdrop. Text and controls stay solid.",
+    );
     ui.add_space(10.0);
     let cols = if ui.available_width() >= 640.0 {
         3
@@ -169,19 +216,13 @@ pub fn editor(app: &mut App, ui: &mut Ui) {
         });
         ui.add_space(6.0);
     }
-    if app.settings.wallpaper.is_some() && !area.panel() && area != Layout::Fullscreen {
-        theme::subtle(
-            ui,
-            &palette,
-            "The wallpaper sits above the background color.",
-        );
-    }
     ui.add_space(4.0);
 }
 
-fn preview(ui: &mut Ui, area: Layout, p: Palette) {
+fn preview(ui: &mut Ui, area: Layout, p: Palette, percent: u8) {
+    let background = Tone::Background.value(area, p);
     Frame::new()
-        .fill(Tone::Background.value(area, p))
+        .fill(background.gamma_multiply(f32::from(100 - percent) / 100.0))
         .stroke(Stroke::new(1.0, p.outline))
         .corner_radius(10)
         .inner_margin(Margin::symmetric(16, 12))

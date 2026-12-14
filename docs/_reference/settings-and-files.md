@@ -588,16 +588,28 @@ The preview updates as you edit. Spotifast saves your choices in
 theme. Use the arrow beside a color to restore it, or **Reset layout** to
 restore all the colors for just that layout.
 
-If a wallpaper covers a page background, lower **Wallpaper opacity** to
-see more of the background color.
+Set **Transparency** separately for each layout. At 0% the background
+is solid. At 100% the wallpaper shows through completely. Text and
+controls stay solid. Without wallpaper, the theme supplies a tinted
+backdrop. This setting affects the inside of the app only.
+
+Pages inherit **Wallpaper opacity** until you set a percentage for them.
+The player and side panels start solid. Use the arrow by the slider to
+restore the default, or **Reset layout** to restore colors too. The
+`layout_transparency` entries in `settings.json` survive a restart.
 
 ## Fullscreen lyrics
 
 Play a song and press **F** or **F11**, or use the fullscreen lyrics button
 in the player. Press **Esc** to return. The view shows the full cover beside
 the lyrics and switches to a small cover above the lyrics in tight spaces.
+The timeline, playback, volume and device controls sit beneath the cover
+on wide screens. In a narrow window they sit below the lyrics. Leaving
+fullscreen restores the regular player bar.
 Choose **Fullscreen lyrics** in **Custom theme** to edit the backdrop,
-current line, other lines, title and artist.
+current line, other lines, title and artist. Setting transparency here
+reveals your wallpaper or, without one, the blurred album art. Reset it
+to restore the automatic artwork backdrop.
 
 Spotifast uses the song's available lyrics. Timed lines follow playback.
 The highlight moves between line timestamps and estimates progress within
@@ -608,10 +620,11 @@ approximately with the song. Some songs have no lyrics.
 ## Wallpaper
 
 In this fork, choose **Settings → Appearance → Wallpaper → Choose file**.
-Spotifast centres and crops the image to cover the main page while the
-sidebar, player bar and full-screen lyrics keep their existing backgrounds.
-The wallpaper takes the place of the page's album-art tint. Set **Wallpaper
-opacity** to zero to temporarily hide it, or use **Remove** to forget it.
+Spotifast centres and crops the image to cover the main page. When you
+enable transparency, one continuous image spans the main window, including
+the player and side panels. **Wallpaper opacity** controls the default for
+pages. Individual layout overrides take priority. Use **Remove** to
+forget the file.
 
 The `wallpaper` setting stores the local path in `settings.json`. Keep the
 image there, including when moving a portable installation. A missing file

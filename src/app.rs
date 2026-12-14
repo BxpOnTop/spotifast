@@ -14396,8 +14396,14 @@ impl App {
                 self.mark_settings_dirty();
                 ctx.request_repaint();
             }
+            Action::SetLayoutTransparency(layout, percent) => {
+                self.settings.layout_transparency.set(layout, percent);
+                self.mark_settings_dirty();
+                ctx.request_repaint();
+            }
             Action::ResetLayoutColors(layout) => {
                 self.settings.layout_colors.reset(layout);
+                self.settings.layout_transparency.set(layout, None);
                 self.mark_settings_dirty();
                 ctx.request_repaint();
             }

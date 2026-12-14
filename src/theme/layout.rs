@@ -132,6 +132,46 @@ impl Tone {
 #[serde(transparent)]
 pub struct LayoutColors(BTreeMap<Layout, BTreeMap<Tone, [u8; 3]>>);
 
+/// An absent percentage inherits the ordinary background. In particular,
+/// pages with a wallpaper still follow the global wallpaper opacity.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LayoutTransparency(BTreeMap<Layout, u8>);
+
+impl LayoutTransparency {
+    pub fn read<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        let json = serde_json::Value::deserialize(input)?;
+        Ok(serde_json::from_value(json).unwrap_or_default())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn get(&self, area: Layout) -> Option<u8> {
+        self.0.get(&area).copied().map(|n| n.min(100))
+    }
+
+    pub fn set(&mut self, area: Layout, percent: Option<u8>) {
+        if let Some(value) = percent {
+            self.0.insert(area, value.min(100));
+        } else {
+            self.0.remove(&area);
+        }
+    }
+
+    pub fn fill(&self, area: Layout, color: Color32, inherited: u8) -> Color32 {
+        let percent = self.get(area).unwrap_or(inherited).min(100);
+        color.gamma_multiply(f32::from(100 - percent) / 100.0)
+    }
+
+    pub fn needs_backdrop(&self) -> bool {
+        self.0
+            .iter()
+            .any(|(&area, &percent)| area != Layout::Fullscreen && percent > 0)
+    }
+}
+
 impl LayoutColors {
     /// An invalid override must not make the whole settings file unreadable.
     pub fn read<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
@@ -195,6 +235,22 @@ impl LayoutColors {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layout_transparency_handles_endpoints_inheritance_and_reset() {
+        let mut settings = LayoutTransparency::default();
+        let c = Color32::from_rgb(210, 120, 80);
+        assert_eq!(settings.fill(Layout::Player, c, 0), c);
+        settings.set(Layout::Player, Some(100));
+        assert_eq!(settings.fill(Layout::Player, c, 0), Color32::TRANSPARENT);
+        assert_eq!(settings.fill(Layout::Sidebar, c, 0), c);
+        settings.set(Layout::Home, Some(0));
+        assert_eq!(settings.fill(Layout::Home, c, 65), c);
+        settings.set(Layout::Home, None);
+        assert_eq!(settings.fill(Layout::Home, c, 65), c.gamma_multiply(0.35));
+        settings.set(Layout::Player, None);
+        assert!(settings.is_empty());
+    }
 
     #[test]
     fn layout_colors_follow_the_base_until_overridden_and_reset_independently() {

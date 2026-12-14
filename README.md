@@ -22,12 +22,15 @@
 ## Custom colors, fullscreen lyrics and wallpaper
 
 Search Settings for **Custom theme**. Choose a layout and edit colors with
-the picker or a hex code. Each layout saves independently. Reset one color
-with its arrow or use **Reset layout** to return to the selected theme.
+the picker or a hex code. Adjust **Transparency** from 0% (solid) to 100%
+(clear) to reveal the wallpaper or theme underneath. Text and controls
+stay solid. Each layout saves independently. Reset one setting with its
+arrow or use **Reset layout** to return to the selected theme.
 
 While a song plays, press **F** or **F11** for fullscreen lyrics. Click a
 timed line to seek, scroll to browse, and use **Follow** to resume. Press
-**Esc** to return. The cover sits beside the lyrics on wide screens.
+**Esc** to return. Playback controls sit below the smaller cover in
+fullscreen and return to the bottom bar when you leave.
 [More about colors and lyrics](docs/_reference/settings-and-files.md#custom-theme-colors).
 
 Open **Settings → Appearance → Wallpaper → Choose file** to put a local

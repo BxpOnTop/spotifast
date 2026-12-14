@@ -1417,6 +1417,7 @@ pub enum Action {
         Option<egui::Color32>,
     ),
     ResetLayoutColors(crate::theme::layout::Layout),
+    SetLayoutTransparency(crate::theme::layout::Layout, Option<u8>),
     SetCustomTheme(String),
     /// Follow system shows this palette file (or Spotifast's own with
     /// `None`) while the system is in this appearance.
