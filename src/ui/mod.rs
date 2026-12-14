@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 pub mod artist;
 pub mod collection;
+mod colors;
 pub(crate) mod devices;
 mod dialogs;
 pub(crate) mod friends;
@@ -35,7 +36,27 @@ use crate::api::models::pick_image;
 use crate::app::App;
 use crate::backend::AuthStatus;
 use crate::model::{Action, Loadable, Page, ToastKind};
+use crate::theme::layout::{Layout as Area, Tone};
 use crate::theme::{self, Icon};
+
+/// Panels consume space on the parent UI, so they cannot be put inside a
+/// separate layout scope. Restore both widget toolkits before the next panel.
+fn draw_area(app: &mut App, ui: &mut egui::Ui, area: Area, draw: fn(&mut App, &mut egui::Ui)) {
+    let base = app.palette;
+    let palette = app.settings.layout_colors.resolve(area, base);
+    if palette == base {
+        draw(app, ui);
+        return;
+    }
+    let style = ui.style().clone();
+    app.palette = palette;
+    theme::apply_local(ui, &palette);
+    crate::look::apply(ui.ctx(), &palette);
+    draw(app, ui);
+    app.palette = base;
+    ui.set_style(style);
+    crate::look::apply(ui.ctx(), &base);
+}
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
@@ -92,23 +113,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         );
     }
-    player_bar::show(app, ui);
+    draw_area(app, ui, Area::Player, player_bar::show);
     if app.lyrics_fullscreen.is_some() {
-        lyrics::fullscreen(app, ui);
+        draw_area(app, ui, Area::Fullscreen, lyrics::fullscreen);
     } else {
         if app.settings.sidebar_visible {
-            sidebar::show(app, ui);
+            draw_area(app, ui, Area::Sidebar, sidebar::show);
         }
         if app.show_queue_panel {
-            queue::side_panel(app, ui);
+            draw_area(app, ui, Area::Queue, queue::side_panel);
         }
         if app.show_lyrics_panel {
-            lyrics::side_panel(app, ui);
+            draw_area(app, ui, Area::Lyrics, lyrics::side_panel);
         }
         if app.show_friends_panel {
-            friends::side_panel(app, ui);
+            draw_area(app, ui, Area::Friends, friends::side_panel);
         }
-        central(app, ui);
+        let area = Area::page(app.page());
+        draw_area(app, ui, area, central);
     }
     keep_room_for_panels(app, ctx);
     devices::popup(app, ctx);
@@ -341,6 +363,10 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 .wallpaper
                 .paint(ui, rect, app.settings.wallpaper_opacity);
             if !wallpaper
+                && !app
+                    .settings
+                    .layout_colors
+                    .has(Area::page(&page), Tone::Background)
                 && !countdown
                 && let Some((top, bottom)) = header_wash(&palette, overview, page_tint(app))
             {

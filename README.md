@@ -19,7 +19,16 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1ed760" alt="MIT license"></a>
 </p>
 
-## Custom wallpaper fork
+## Custom colors, fullscreen lyrics and wallpaper
+
+Search Settings for **Custom theme**. Choose a layout and edit colors with
+the picker or a hex code. Each layout saves independently. Reset one color
+with its arrow or use **Reset layout** to return to the selected theme.
+
+While a song plays, press **F** or **F11** for fullscreen lyrics. Click a
+timed line to seek, scroll to browse, and use **Follow** to resume. Press
+**Esc** to return. The cover sits beside the lyrics on wide screens.
+[More about colors and lyrics](docs/_reference/settings-and-files.md#custom-theme-colors).
 
 Open **Settings → Appearance → Wallpaper → Choose file** to put a local
 PNG, JPEG, WebP or looping GIF behind the main pages. On Windows, MP4

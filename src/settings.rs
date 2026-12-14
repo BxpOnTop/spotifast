@@ -300,6 +300,13 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wallpaper: Option<std::path::PathBuf>,
     pub wallpaper_opacity: u8,
+    /// Overrides are stored by area, separately from downloaded theme files.
+    #[serde(
+        default,
+        deserialize_with = "crate::theme::layout::LayoutColors::read",
+        skip_serializing_if = "crate::theme::layout::LayoutColors::is_empty"
+    )]
+    pub layout_colors: crate::theme::layout::LayoutColors,
     /// Last accepted appearance, retained if its source file becomes unavailable.
     #[serde(
         default,
@@ -525,6 +532,7 @@ impl Default for Settings {
             custom_theme: None,
             wallpaper: None,
             wallpaper_opacity: 35,
+            layout_colors: Default::default(),
             custom_theme_cache: None,
             system_theme_cache: None,
             theme_pair: crate::theme::ThemePair::default(),
@@ -1140,6 +1148,40 @@ mod tests {
             Locale::English,
             "tests pin English"
         );
+    }
+
+    #[test]
+    fn malformed_layout_colors_keep_other_settings() {
+        let settings: Settings = serde_json::from_str(
+            r#"{"layout_colors":{"sidebar":{"accent":"oops"}},"wallpaper_opacity":47}"#,
+        )
+        .unwrap();
+        assert!(settings.layout_colors.is_empty());
+        assert_eq!(settings.wallpaper_opacity, 47);
+    }
+
+    #[test]
+    fn layout_colors_survive_reopening_and_reset_separately() {
+        use crate::theme::layout::{Layout, Tone};
+        let path =
+            std::env::temp_dir().join(format!("spotifast-colors-{}.json", std::process::id()));
+        let mut settings = Settings::default();
+        assert!(!settings.encode().unwrap().contains("layout_colors"));
+        settings
+            .layout_colors
+            .set(Layout::Home, Tone::Accent, Some(egui::Color32::RED));
+        settings
+            .layout_colors
+            .set(Layout::Player, Tone::Background, Some(egui::Color32::BLUE));
+        settings.save(&path);
+        let mut restored = Settings::load(&path);
+        assert_eq!(restored.layout_colors, settings.layout_colors);
+        restored.layout_colors.reset(Layout::Home);
+        restored.save(&path);
+        let reopened = Settings::load(&path);
+        std::fs::remove_file(path).unwrap();
+        assert!(!reopened.layout_colors.customized(Layout::Home));
+        assert!(reopened.layout_colors.has(Layout::Player, Tone::Background));
     }
 
     #[test]

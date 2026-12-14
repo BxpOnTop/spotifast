@@ -149,15 +149,17 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             }
             key(Modifiers::NONE, Key::L, Action::ToggleLyricsPanel);
             key(Modifiers::NONE, Key::Slash, Action::FocusSearch);
-            key(
-                Modifiers::NONE,
-                Key::F,
-                if app.milkdrop_framed() {
-                    Action::MilkdropFullscreen
-                } else {
-                    Action::SetLyricsFullscreen(app.lyrics_fullscreen.is_none())
-                },
-            );
+            for shortcut in [Key::F, Key::F11] {
+                key(
+                    Modifiers::NONE,
+                    shortcut,
+                    if app.milkdrop_framed() {
+                        Action::MilkdropFullscreen
+                    } else {
+                        Action::SetLyricsFullscreen(app.lyrics_fullscreen.is_none())
+                    },
+                );
+            }
             #[cfg(feature = "milkdrop")]
             if app.lyrics_fullscreen.is_some() {
                 key(Modifiers::NONE, Key::V, Action::ToggleLyricsMilkdrop);
@@ -598,6 +600,7 @@ mod tests {
             (Key::L, Modifiers::NONE, Action::ToggleLyricsPanel),
             (Key::Slash, Modifiers::NONE, Action::FocusSearch),
             (Key::F, Modifiers::NONE, Action::SetLyricsFullscreen(true)),
+            (Key::F11, Modifiers::NONE, Action::SetLyricsFullscreen(true)),
             (
                 Key::Questionmark,
                 Modifiers::NONE,

@@ -578,6 +578,33 @@ refresh in the background.
 **Recommended for you** is seeded with your top songs. Until Spotify has top
 songs for your account, which takes some listening, Home leaves the shelf out.
 
+## Custom theme colors
+
+In this fork, search Settings for **Custom theme** and choose a layout.
+The sidebar, player, pages, queue, lyrics and other panels can each have
+different colors. Open a color field to use the picker or enter a hex code.
+The preview updates as you edit. Spotifast saves your choices in
+`layout_colors` in `settings.json`. Colors you leave alone follow your base
+theme. Use the arrow beside a color to restore it, or **Reset layout** to
+restore all the colors for just that layout.
+
+If a wallpaper covers a page background, lower **Wallpaper opacity** to
+see more of the background color.
+
+## Fullscreen lyrics
+
+Play a song and press **F** or **F11**, or use the fullscreen lyrics button
+in the player. Press **Esc** to return. The view shows the full cover beside
+the lyrics and switches to a small cover above the lyrics in tight spaces.
+Choose **Fullscreen lyrics** in **Custom theme** to edit the backdrop,
+current line, other lines, title and artist.
+
+Spotifast uses the song's available lyrics. Timed lines follow playback.
+The highlight moves between line timestamps and estimates progress within
+each line. Reduced motion turns off this effect. Click a timed line to seek.
+Scrolling pauses following until you click **Follow**. Plain lyrics scroll
+approximately with the song. Some songs have no lyrics.
+
 ## Wallpaper
 
 In this fork, choose **Settings → Appearance → Wallpaper → Choose file**.

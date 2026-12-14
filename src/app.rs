@@ -14391,6 +14391,16 @@ impl App {
                 self.backend.send(Command::OpenThemesFolder);
             }
             Action::ChooseWallpaper => self.backend.choose_wallpaper(),
+            Action::SetLayoutColor(layout, tone, value) => {
+                self.settings.layout_colors.set(layout, tone, value);
+                self.mark_settings_dirty();
+                ctx.request_repaint();
+            }
+            Action::ResetLayoutColors(layout) => {
+                self.settings.layout_colors.reset(layout);
+                self.mark_settings_dirty();
+                ctx.request_repaint();
+            }
             Action::RemoveWallpaper => {
                 self.wallpaper = crate::wallpaper::Wallpaper::default();
                 self.settings.wallpaper = None;

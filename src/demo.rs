@@ -1627,6 +1627,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
             "settings-wallpaper" => {
                 app.winamp.demo_settings_filter = Some("Wallpaper".into());
             }
+            "settings-colors" => {
+                app.winamp.demo_settings_filter = Some("Custom theme".into());
+            }
             // The update window of a copy that can't update itself, for
             // each way Spotifast is installed.
             "update-aur" | "update-homebrew" | "update-copr" | "update-nixos" | "update-deb"
@@ -4451,6 +4454,23 @@ mod tests {
             .into_iter()
             .map(|(text, _)| text)
             .collect()
+    }
+
+    #[test]
+    fn custom_theme_filters_and_edits_the_sidebar_independently() {
+        use crate::theme::layout::{Layout, Tone};
+        let (ctx, mut app) = accessible_app("custom-theme-editor");
+        let labels = settings_text(&ctx, &mut app, "custom theme");
+        assert!(labels.iter().any(|s| s == "Background"), "{labels:?}");
+        app.apply(
+            Action::SetLayoutColor(Layout::Sidebar, Tone::Background, Some(egui::Color32::BLUE)),
+            &ctx,
+        );
+        assert!(app.settings.layout_colors.customized(Layout::Sidebar));
+        assert!(!app.settings.layout_colors.customized(Layout::Player));
+        app.apply(Action::ResetLayoutColors(Layout::Sidebar), &ctx);
+        assert!(app.settings.layout_colors.is_empty());
+        app.backend.shutdown();
     }
 
     #[test]
@@ -9409,9 +9429,8 @@ mod tests {
         }
     }
 
-    /// The line being sung sits high in the lyrics, a fifth of the way
-    /// down, in the panel and in full screen, so the lines to come fill
-    /// the view.
+    /// The line being sung sits in the upper part of the lyrics, leaving
+    /// room for the next lines.
     #[test]
     fn the_sung_line_sits_high_in_the_lyrics() {
         for fullscreen in [false, true] {
@@ -9474,6 +9493,11 @@ mod tests {
         ] {
             let (ctx, mut app) = accessible_app(surface);
             apply_flags(&mut app, None, Some(surface));
+            // Check the active line, not a line several verses below the
+            // viewport whose visibility depends on wrapping and font size.
+            let remote = app.remote.as_mut().unwrap();
+            remote.state.is_playing = false;
+            remote.state.progress_ms = Some(106_000);
             let mut shapes = Vec::new();
             for frame in 0..30 {
                 let mut output = ctx.run_ui(

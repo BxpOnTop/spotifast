@@ -1728,6 +1728,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
+    if super::colors::matches(&needle) {
+        any_visible = true;
+        section(ui, &palette, &gettext(locale, "Custom theme"), |ui| {
+            super::colors::editor(app, ui);
+        });
+    }
+
     let proxy = gettext(locale, "Proxy");
     let proxy_rows = [RowText::new(
         gettext(locale, "Mode, host, port, username and password"),

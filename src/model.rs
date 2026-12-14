@@ -1411,6 +1411,12 @@ pub enum Action {
     OpenThemesFolder,
     ChooseWallpaper,
     RemoveWallpaper,
+    SetLayoutColor(
+        crate::theme::layout::Layout,
+        crate::theme::layout::Tone,
+        Option<egui::Color32>,
+    ),
+    ResetLayoutColors(crate::theme::layout::Layout),
     SetCustomTheme(String),
     /// Follow system shows this palette file (or Spotifast's own with
     /// `None`) while the system is in this appearance.

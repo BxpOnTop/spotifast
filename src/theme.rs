@@ -8,6 +8,8 @@ use crate::i18n::{Locale, gettext};
 use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Vec2};
 use std::borrow::Cow;
 
+pub mod layout;
+
 /// A palette file from the themes directory.
 pub type CustomTheme = fastframe_theme::CustomTheme<Palette>;
 /// The palette files, and the Omarchy palette where the desktop has one.
