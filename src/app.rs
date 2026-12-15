@@ -1745,17 +1745,48 @@ impl App {
             }
             return;
         }
-        let restored_full_screen = ctx.input(|input| input.viewport().fullscreen.unwrap_or(false));
-        let lyrics_left = lyrics_left.or_else(|| {
-            (STARTS_WINDOWED && restored_full_screen).then(crate::settings::WindowMode::default)
+        // At creation the Windows viewport may not have reported its
+        // restored mode yet. Keep the saved maximize state for the first
+        // frame with native window information.
+        #[cfg(windows)]
+        if ctx.input(|input| input.viewport().fullscreen.is_none()) {
+            self.session_lyrics_fullscreen_from = lyrics_left;
+            return;
+        }
+        self.restore_main_window(ctx, lyrics_left);
+    }
+
+    fn restore_main_window(
+        &mut self,
+        ctx: &egui::Context,
+        previous: Option<crate::settings::WindowMode>,
+    ) {
+        if !ctx.input(|input| input.viewport().fullscreen == Some(true)) {
+            return;
+        }
+        let mode = previous.or_else(|| {
+            STARTS_WINDOWED.then(|| crate::settings::WindowMode {
+                maximized: cfg!(windows) && self.window_geometry.maximized,
+                ..Default::default()
+            })
         });
-        if let Some(mode) = lyrics_left
-            && restored_full_screen
-        {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(mode.fullscreen));
-            if mode.maximized {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-            }
+        if let Some(mode) = mode {
+            self.request_window_mode(ctx, mode.fullscreen, mode.maximized);
+        }
+    }
+
+    fn request_window_mode(&self, ctx: &egui::Context, fullscreen: bool, maximized: bool) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(
+            fullscreen && !cfg!(windows),
+        ));
+        // Restore the user's frame before maximizing. A custom title bar
+        // supplies its own caption buttons and drag area.
+        #[cfg(windows)]
+        ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(
+            !self.settings.custom_titlebar,
+        ));
+        if maximized {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
         }
     }
 
@@ -13206,11 +13237,8 @@ impl App {
     fn leave_lyrics_fullscreen(&mut self, ctx: &egui::Context) {
         self.end_immersive();
         if let Some(was_fullscreen) = self.lyrics_fullscreen.take() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(was_fullscreen));
-            if self.lyrics_restore_maximized {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-            }
-            self.lyrics_fullscreen_restoring = Some(was_fullscreen);
+            self.request_window_mode(ctx, was_fullscreen, self.lyrics_restore_maximized);
+            self.lyrics_fullscreen_restoring = Some(was_fullscreen && !cfg!(windows));
             self.lyrics_fullscreen_seen = false;
             self.lyrics_line_shown = None;
             if std::mem::take(&mut self.skin_return) {
@@ -14191,10 +14219,12 @@ impl App {
             }
             Action::SetLyricsFullscreen(fullscreen) => {
                 if fullscreen && self.lyrics_fullscreen.is_none() {
-                    self.lyrics_fullscreen =
-                        Some(self.lyrics_fullscreen_restoring.take().unwrap_or_else(|| {
-                            ctx.input(|input| input.viewport().fullscreen.unwrap_or(false))
-                        }));
+                    let previous = self.lyrics_fullscreen_restoring.take().unwrap_or_else(|| {
+                        ctx.input(|input| input.viewport().fullscreen.unwrap_or(false))
+                    });
+                    // On Windows only the lyrics view owns native fullscreen.
+                    // Never latch a stale borderless viewport as the return mode.
+                    self.lyrics_fullscreen = Some(previous && !cfg!(windows));
                     #[cfg(windows)]
                     {
                         // Winit's undecorated maximized Windows client area is
@@ -15789,6 +15819,24 @@ impl App {
             ctx.input_mut(|input| input.smooth_scroll_delta = egui::Vec2::ZERO);
         } else {
             self.scrolling.apply(ctx);
+        }
+        #[cfg(windows)]
+        if !self.offline
+            && !self.settings.winamp_window
+            && self.lyrics_fullscreen.is_none()
+            && self.lyrics_fullscreen_restoring.is_none()
+            && let Some(fullscreen) = ctx.input(|input| input.viewport().fullscreen)
+        {
+            let previous = self.session_lyrics_fullscreen_from.take();
+            if fullscreen {
+                // The framework can apply saved fullscreen after attach.
+                // No lyrics are on screen to provide an exit button.
+                self.restore_main_window(ctx, previous);
+                self.lyrics_fullscreen_restoring = Some(false);
+                self.lyrics_restore_maximized =
+                    previous.map_or(self.window_geometry.maximized, |mode| mode.maximized);
+                ctx.request_repaint();
+            }
         }
         if self.lyrics_fullscreen_restoring.is_some()
             && self.lyrics_fullscreen_restoring == ctx.input(|input| input.viewport().fullscreen)
@@ -20860,7 +20908,7 @@ mod tests {
         for (left, expected) in [
             (Some(ordinary), vec![Fullscreen(false)]),
             (Some(maximized), vec![Fullscreen(false), Maximized(true)]),
-            (Some(full_screen), vec![Fullscreen(true)]),
+            (Some(full_screen), vec![Fullscreen(!cfg!(windows))]),
             // Nothing remembered: only macOS keeps the restored state.
             (
                 None,
@@ -29769,12 +29817,13 @@ mod tests {
                 .get_mut(&egui::ViewportId::ROOT)
                 .unwrap()
                 .fullscreen = Some(was_fullscreen);
+            let return_mode = was_fullscreen && !cfg!(windows);
             let mut output = ctx.run_ui(input, |ui| {
                 app.apply(Action::SetLyricsFullscreen(true), ui.ctx());
                 assert!(app.show_lyrics_panel);
-                assert_eq!(app.lyrics_fullscreen, Some(was_fullscreen));
+                assert_eq!(app.lyrics_fullscreen, Some(return_mode));
                 app.apply(Action::SetLyricsFullscreen(true), ui.ctx());
-                assert_eq!(app.lyrics_fullscreen, Some(was_fullscreen));
+                assert_eq!(app.lyrics_fullscreen, Some(return_mode));
                 app.apply(Action::SetLyricsFullscreen(false), ui.ctx());
                 assert!(app.show_lyrics_panel);
                 assert_eq!(app.lyrics_fullscreen, None);
@@ -29791,7 +29840,7 @@ mod tests {
                     }
                 })
                 .collect();
-            assert_eq!(commands, vec![true, was_fullscreen]);
+            assert_eq!(commands, vec![true, return_mode]);
         }
     }
 
@@ -29824,7 +29873,7 @@ mod tests {
                     }
                 })
                 .collect();
-            assert_eq!(commands, vec![was_fullscreen]);
+            assert_eq!(commands, vec![was_fullscreen && !cfg!(windows)]);
         }
     }
 
@@ -29943,6 +29992,77 @@ mod tests {
         assert_eq!(app.lyrics_fullscreen, Some(false));
         assert_eq!(app.lyrics_fullscreen_restoring, None);
         app.backend.shutdown();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_restores_the_titlebar_when_fullscreen_arrives_after_attach() {
+        use egui::ViewportCommand::{Decorations, Fullscreen, Maximized};
+        for (custom_titlebar, maximized) in [(false, false), (false, true), (true, true)] {
+            let mut app = headless_app();
+            app.settings.custom_titlebar = custom_titlebar;
+            app.window_geometry.maximized = maximized;
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            let mut input = egui::RawInput::default();
+            let viewport = input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+            viewport.fullscreen = Some(true);
+            viewport.maximized = Some(false);
+            let mut output = ctx.run_ui(input, |ui| app.frame_ui(ui));
+            output.textures_delta.clear();
+            let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+            assert!(commands.contains(&Fullscreen(false)));
+            assert!(commands.contains(&Decorations(!custom_titlebar)));
+            assert_eq!(commands.contains(&Maximized(true)), maximized);
+            assert_eq!(app.lyrics_fullscreen_restoring, Some(false));
+            assert!(app.lyrics_fullscreen.is_none());
+
+            let mut input = egui::RawInput::default();
+            let viewport = input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+            viewport.fullscreen = Some(false);
+            viewport.maximized = Some(maximized);
+            let mut output = ctx.run_ui(input, |ui| app.frame_ui(ui));
+            output.textures_delta.clear();
+            assert_eq!(app.lyrics_fullscreen_restoring, None);
+            assert!(
+                !output.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .iter()
+                    .any(|cmd| matches!(cmd, Fullscreen(_) | Decorations(_)))
+            );
+            app.backend.shutdown();
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_lyrics_exit_restores_the_selected_caption_style() {
+        use egui::ViewportCommand::{Decorations, Fullscreen};
+        for custom in [false, true] {
+            let mut app = headless_app();
+            app.settings.custom_titlebar = custom;
+            let ctx = egui::Context::default();
+            let mut input = egui::RawInput::default();
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .fullscreen = Some(true);
+            let mut output = ctx.run_ui(input, |ui| {
+                app.apply(Action::SetLyricsFullscreen(true), ui.ctx());
+                assert_eq!(app.lyrics_fullscreen, Some(false));
+                app.apply(Action::SetLyricsFullscreen(false), ui.ctx());
+            });
+            output.textures_delta.clear();
+            let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+            assert!(
+                commands
+                    .windows(2)
+                    .any(|pair| pair == [Fullscreen(false), Decorations(!custom)])
+            );
+            assert_eq!(app.lyrics_fullscreen_restoring, Some(false));
+            app.backend.shutdown();
+        }
     }
 
     #[cfg(windows)]
